@@ -48,6 +48,8 @@ class Body(ContentBlocks):
 
 
 class TestPage(Page):
+    __test__ = False  # A model, not a test class for pytest.
+
     hero_title = models.CharField(max_length=255, blank=True)
     header_image = models.ForeignKey(
         "wagtailimages.Image",

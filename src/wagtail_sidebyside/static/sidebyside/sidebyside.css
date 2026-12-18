@@ -165,14 +165,37 @@
     background: var(--w-color-surface-field-inactive);
 }
 
-.sbs-diff del {
-    background: var(--w-color-critical-50, #fde8e8);
-    color: var(--w-color-critical-200);
+.sbs-diff {
+    white-space: pre-line;
 }
 
-.sbs-diff ins {
-    background: var(--w-color-positive-50, #e6f4ea);
-    text-decoration: none;
+/* Struck through and underlined, not only colour: readable when colour
+   blind. A translucent tint keeps the theme's text colour, light or dark. */
+.sbs-outdated del,
+.sbs-outdated ins {
+    color: inherit;
+    padding: 0 0.15em;
+    border-radius: 0.2em;
+}
+
+.sbs-outdated del {
+    background: rgb(220 40 40 / 0.2);
+    text-decoration: line-through 2px;
+}
+
+.sbs-outdated ins {
+    background: rgb(30 160 90 / 0.25);
+    text-decoration: underline 2px;
+    text-underline-offset: 0.2em;
+}
+
+.sbs-outdated del + ins {
+    margin-left: 0.5ch;
+}
+
+.sbs-links {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
 }
 
 .sbs-confirm {

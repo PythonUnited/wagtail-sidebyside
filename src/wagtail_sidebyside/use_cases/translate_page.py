@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from django.db import transaction
 from django.utils.html import strip_tags
 from wagtail import hooks
-from wagtail.models import RevisionMixin
+from wagtail.models import Page, RevisionMixin
 
 from .. import objects
 from ..conf import source_locale
@@ -36,12 +36,19 @@ class Row:
     status: str
     translation: str = ""
     diff: list[tuple[str, str]] | None = None
+    # Rich text links whose target changed: (link text, old, new), old or new
+    # empty for a link that was added or removed.
+    links: list[tuple[str, str, str]] | None = None
     # "Same in both languages": always shows the (current) source text.
     same: bool = False
     # Image or document: the translation has its own instead of the source's.
     override: bool = False
     # Filled in from a removed block with the same source text (to review).
     reused: bool = False
+
+    @property
+    def text_changed(self) -> bool:
+        return any(op != "equal" for op, _ in self.diff or ())
 
 
 class TranslatePage:
@@ -89,11 +96,16 @@ class TranslatePage:
             elif entry is None or not translation:
                 rows.append(Row(unit, TODO))
             elif entry["source"] != unit.source:
+                old, new = entry["source"], unit.source
                 diff = TranslatePage.word_diff(
-                    TranslatePage._plain(unit, entry["source"]),
-                    TranslatePage._plain(unit, unit.source),
+                    TranslatePage._plain(unit, old), TranslatePage._plain(unit, new)
                 )
-                rows.append(Row(unit, OUTDATED, translation, diff))
+                links = (
+                    TranslatePage.link_changes(old, new)
+                    if unit.kind == RICHTEXT
+                    else None
+                )
+                rows.append(Row(unit, OUTDATED, translation, diff, links=links))
             elif entry.get("machine"):
                 rows.append(Row(unit, REVIEW, translation))
             else:
@@ -292,6 +304,18 @@ class TranslatePage:
         return diff
 
     @staticmethod
+    def link_changes(old: str, new: str) -> list[tuple[str, str, str]]:
+        """Links of two rich text values whose target differs, matched on
+        their text: (text, old target, new target)."""
+        old_links, new_links = _links(old), _links(new)
+        changes = []
+        for text in dict.fromkeys([*old_links, *new_links]):
+            before, after = old_links.get(text, ""), new_links.get(text, "")
+            if before != after:
+                changes.append((text, before, after))
+        return changes
+
+    @staticmethod
     def _entries(
         units: list[Unit], translations: dict[str, str], source, target
     ) -> dict:
@@ -358,7 +382,37 @@ class TranslatePage:
 
     @staticmethod
     def _plain(unit: Unit, text: str) -> str:
-        return strip_tags(text) if unit.kind == RICHTEXT else text
+        """Rich text as plain text, one line per paragraph or list item."""
+        if unit.kind != RICHTEXT:
+            return text
+        text = _BLOCK_END.sub("\n", text)
+        text = html.unescape(strip_tags(text))
+        return "\n".join(line.strip() for line in text.split("\n") if line.strip())
+
+
+_BLOCK_END = re.compile(r"</(?:p|li|h[1-6]|blockquote)>|<br\s*/?>", re.IGNORECASE)
+_LINK = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.IGNORECASE | re.DOTALL)
+_ATTR = re.compile(r'([\w-]+)="([^"]*)"')
+
+
+def _links(text: str) -> dict[str, str]:
+    """{link text: target} of a rich text value (database format)."""
+    links = {}
+    for attrs, label in _LINK.findall(text):
+        attrs = dict(_ATTR.findall(attrs))
+        label = html.unescape(strip_tags(label)).strip()
+        links.setdefault(label, _link_target(attrs))
+    return links
+
+
+def _link_target(attrs: dict[str, str]) -> str:
+    if attrs.get("linktype") == "page":
+        id = attrs.get("id", "")
+        page = Page.objects.filter(id=id).first() if id.isdigit() else None
+        return page.title if page else f"page {id}"
+    if "linktype" in attrs:
+        return f"{attrs['linktype']} {attrs.get('id', '')}".strip()
+    return html.unescape(attrs.get("href", ""))
 
 
 def _normalise(text: str) -> str:

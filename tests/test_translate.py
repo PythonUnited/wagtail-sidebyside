@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 
 import pytest
 from django.urls import reverse
@@ -44,6 +45,14 @@ BODY = [
         },
     },
 ]
+
+STATIC = (
+    Path(__file__).parent.parent
+    / "src"
+    / "wagtail_sidebyside"
+    / "static"
+    / "sidebyside"
+)
 
 
 @pytest.fixture
@@ -205,6 +214,76 @@ class TestViews:
         assert target.live
         assert target.title == "Home"
         assert target.slug == "home"
+
+
+class TestSourceChangeDiff:
+    """What the editor sees of a changed rich text source."""
+
+    def _change_rich_text(self, pages, before, after):
+        source, target = pages
+        source = _latest(source)
+        source.body[1].value = RichText(before)
+        source.save_revision()
+        _save(source, target, {"body.r1": "<p>The cheese</p>"})
+        source = _latest(source)
+        source.body[1].value = RichText(after)
+        source.save_revision()
+        return next(row for row in _rows(source, target) if row.unit.path == "body.r1")
+
+    def test_paragraphs_stay_apart(self, pages):
+        row = self._change_rich_text(
+            pages,
+            "<p>Le fromage.</p><p>Il fond.</p>",
+            "<p>Le fromage.</p><p>Il coule.</p>",
+        )
+        assert row.text_changed
+        old = "".join(text for op, text in row.diff if op != "insert")
+        assert old == "Le fromage.\nIl fond."
+        assert ("insert", "coule.") in row.diff
+
+    def test_only_link_changed(self, pages):
+        source, _target = pages
+        row = self._change_rich_text(
+            pages,
+            f'<p>Voir <a href="#old">ici</a> et <a linktype="page" id="{source.pk}">la</a>'
+            ' <a href="#gone">page</a> plus</p>',
+            '<p>Voir <a href="#new">ici</a> et la page'
+            ' <a href="https://example.com/?a=1&amp;b=2">plus</a></p>',
+        )
+        assert row.status == OUTDATED
+        assert not row.text_changed
+        assert row.links == [
+            ("ici", "#old", "#new"),
+            ("la", "Accueil", ""),
+            ("page", "#gone", ""),
+            ("plus", "", "https://example.com/?a=1&b=2"),
+        ]
+
+    def test_screen_shows_link_change(self, client, django_user_model, pages):
+        source, _target = pages
+        self._change_rich_text(
+            pages,
+            '<p><a href="#old">Le fromage</a></p>',
+            '<p><a href="#new">Le fromage</a></p>',
+        )
+        client.force_login(
+            django_user_model.objects.create_superuser("sbs-d", "d@example.com", "x")
+        )
+        html = client.get(
+            reverse("sidebyside:translate", args=[source.pk, "en"])
+        ).content.decode()
+        assert 'class="sbs-diff"' not in html
+        assert "seuls les liens ou la mise en forme" in html
+        assert "<del>#old</del> &rarr; <ins>#new</ins>" in html
+
+    def test_changes_are_not_marked_by_colour_only(self):
+        css = (STATIC / "sidebyside.css").read_text()
+        rules = dict(re.findall(r"(\.sbs-outdated (?:ins|del)) \{([^}]*)\}", css))
+        assert "underline" in rules[".sbs-outdated ins"]
+        assert "line-through" in rules[".sbs-outdated del"]
+        # The text keeps the theme's colour (white text on a light tint is
+        # unreadable in dark mode).
+        assert "color: inherit" in css
 
 
 class TestAlignment:

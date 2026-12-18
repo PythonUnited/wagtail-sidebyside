@@ -204,7 +204,21 @@
                         {% if row.status == "outdated" %}
                             <div class="sbs-outdated">
                                 <strong>{% trans "Source changed:" %}</strong>
-                                <span class="sbs-diff">{% for op, text in row.diff %}{% if op == "delete" %}<del>{{ text }}</del>{% elif op == "insert" %}<ins>{{ text }}</ins>{% else %}{{ text }}{% endif %}{% endfor %}</span>
+                                {% if row.text_changed %}
+                                    <span class="sbs-diff">{% for op, text in row.diff %}{% if op == "delete" %}<del>{{ text }}</del>{% elif op == "insert" %}<ins>{{ text }}</ins>{% else %}{{ text }}{% endif %}{% endfor %}</span>
+                                {% else %}
+                                    {% trans "The text is the same, only links or formatting changed." %}
+                                {% endif %}
+                                {% if row.links %}
+                                    <ul class="sbs-links">
+                                        {% for text, old, new in row.links %}
+                                            <li>
+                                                {% blocktrans %}Link "{{ text }}":{% endblocktrans %}
+                                                {% if not old %}{% trans "added" %} <ins>{{ new }}</ins>{% elif not new %}{% trans "removed" %} <del>{{ old }}</del>{% else %}<del>{{ old }}</del> &rarr; <ins>{{ new }}</ins>{% endif %}
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% endif %}
                                 <label class="sbs-confirm">
                                     <input type="checkbox" name="confirm" value="{{ row.unit.path }}">
                                     {% trans "Translation is still correct" %}

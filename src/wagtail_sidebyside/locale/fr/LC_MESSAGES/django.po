@@ -694,3 +694,20 @@ msgstr "Traduction (%(language)s) : %(status)s."
 #: wagtail_hooks.py:253
 msgid "Translate"
 msgstr "Traduire"
+
+#: templates/sidebyside/translate.html
+msgid "The text is the same, only links or formatting changed."
+msgstr "Le texte est identique, seuls les liens ou la mise en forme ont changé."
+
+#: templates/sidebyside/translate.html
+#, python-format
+msgid "Link \"%(text)s\":"
+msgstr "Lien « %(text)s » :"
+
+#: templates/sidebyside/translate.html
+msgid "added"
+msgstr "ajouté"
+
+#: templates/sidebyside/translate.html
+msgid "removed"
+msgstr "supprimé"

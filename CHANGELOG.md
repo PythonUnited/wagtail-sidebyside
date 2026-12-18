@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 (2026-12-18)
+
+- Source changed: a rich text source whose text is the same but whose links
+  or formatting changed says so, instead of showing the whole text unmarked.
+  Changed, added and removed links are listed with their old and new target.
+- The diff keeps paragraphs and list items on their own line.
+- Added and removed words are underlined and struck through, not only
+  coloured, so the change is visible when colour blind.
+
 ## 0.3.1 (2026-11-19)
 
 - After AI translation, "Checked: the translation is correct" is shown right
